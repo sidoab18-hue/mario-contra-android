@@ -21,24 +21,25 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Android SDK (command line tools only, no broken action)
+      - name: Android SDK (locate or install command line tools)
         run: |
           set -e
-          SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
-          if [ ! -d "$SDK/cmdline-tools/latest/bin" ]; then
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          if ! find "$SDK" -maxdepth 4 -name sdkmanager -type f 2>/dev/null | grep -q .; then
             sudo mkdir -p "$SDK/cmdline-tools"
-            cd /tmp
-            curl -sSL -o cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
-            unzip -q cmdtools.zip -d /tmp/cmdtools
+            curl -sSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
+            sudo rm -rf "$SDK/cmdline-tools/latest"
             sudo mv /tmp/cmdtools/cmdline-tools "$SDK/cmdline-tools/latest"
           fi
+          SDKMAN=$(find "$SDK" -maxdepth 4 -name sdkmanager -type f | head -1)
+          echo "sdkmanager: $SDKMAN"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null
-          sdkmanager --list_installed | head -20
+          echo "$(dirname "$SDKMAN")" >> "$GITHUB_PATH"
+          yes | "$SDKMAN" --licenses > /dev/null || true
+          "$SDKMAN" "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          "$SDKMAN" --list_installed | head -20
 
       - name: fetch the ROM from the core repository
         env:
@@ -53,6 +54,10 @@ jobs:
 
       - name: verify the payload (hashes, ROM, controls, bus)
         run: python tools/android/headless_check.py
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
 
       - name: gradle wrapper + build APK/AAB
         run: |
