@@ -60,7 +60,7 @@ jobs:
           node --version
           mkdir -p dist/web
           cp -r dist/payload/web dist/web/
-          cp dist/payload/rom dist/web/rom
+          cp -r dist/payload/rom dist/web/rom
           cd dist/web
           npm init -y > /dev/null 2>&1
           npm install --silent jsdom@24 > /dev/null 2>&1
