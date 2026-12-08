@@ -48,7 +48,7 @@
 //  - when no emulator core is linked the page still shows the ROM identity and
 //    the live input state, so the shell is verifiable on its own
 // ---------------------------------------------------------------------------
-const ROM_PATHS = ["../../../files/rom/mario-contra.nes", "rom/mario-contra.nes"];
+const ROM_PATHS = ["rom/mario-contra.nes", "../../../files/rom/mario-contra.nes"];
 const state = { a: false, b: false, select: false, left: false, right: false };
 
 async function loadRom() {
@@ -88,6 +88,7 @@ function paintIdle(info) {
     'size: ' + (info ? info.size + ' bytes' : '-'),
     'mapper: ' + (info ? info.mapper : '-') + '  prg:' + (info ? info.prg_banks : '-') +
       ' chr:' + (info ? info.chr_banks : '-'),
+    'sha256: ' + (info && info.sha256 ? info.sha256.slice(0, 24) + '...' : '-'),
     'A=fire B=jump SEL=weapon'
   ];
   lines.forEach((l, i) => ctx.fillText(l, 10, 20 + i * 14));

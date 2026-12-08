@@ -55,6 +55,39 @@ jobs:
       - name: verify the payload (hashes, ROM, controls, bus)
         run: python tools/android/headless_check.py
 
+      - name: run the web shell in a real browser (node + jsdom)
+        run: |
+          node --version
+          mkdir -p dist/web
+          cp -r dist/payload/web dist/web/web
+          cp dist/payload/rom dist/web/rom
+          cd dist/web
+          npm init -y > /dev/null 2>&1
+          npm install --silent jsdom@24 > /dev/null 2>&1
+          node - <<'JS'
+          const fs = require('fs');
+          const { JSDOM } = require('jsdom');
+          const html = fs.readFileSync('web/index.html', 'utf8');
+          const rom = fs.readFileSync('rom/mario-contra.nes');
+          const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://local/web/',
+            beforeParse(win) {
+              win.fetch = (p) => Promise.resolve({
+                ok: true,
+                arrayBuffer: () => Promise.resolve(rom.buffer.slice(rom.byteOffset, rom.byteOffset + rom.byteLength))
+              });
+              win.console.log = (...a) => { process.stdout.write('BROWSER ' + a.join(' ') + '\n'); };
+            }});
+          dom.window.addEventListener('load', () => setTimeout(() => {
+            const bus = dom.window.nesBus;
+            const report = { bus: !!bus, state: bus ? bus.state : null, hud: dom.window.document.getElementById('hud').textContent };
+            fs.writeFileSync('web_report.json', JSON.stringify(report, null, 1));
+            console.log('BROWSER ' + JSON.stringify(report));
+            if (!bus || !bus.state) { console.error('shell did not expose nesBus'); process.exit(1); }
+            process.exit(0);
+          }, 800));
+          JS
+          cat web_report.json
+
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.7'
