@@ -72,7 +72,7 @@ jobs:
           cat > smoke.js <<'JS'
           const fs = require('fs');
           const { JSDOM } = require('jsdom');
-          const html = fs.readFileSync('web/index.html', 'utf8');
+          const html = fs.readFileSync('index.html', 'utf8');
           const rom = fs.readFileSync('rom/mario-contra.nes');
           let ops = 0, native = true;
           try { require('canvas'); } catch (e) { native = false; }
