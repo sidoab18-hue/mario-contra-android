@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>mario-contra</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #ddd;
+               font: 14px/1.4 -apple-system, Roboto, sans-serif; overflow: hidden; }
+  #stage { position: absolute; inset: 0; display: flex; align-items: center;
+           justify-content: center; }
+  canvas { image-rendering: pixelated; background: #000; max-width: 100%;
+           max-height: 100%; touch-action: none; }
+  #hud { position: absolute; top: 6px; left: 8px; font-size: 12px; color: #7f7;
+         text-shadow: 0 0 4px #000; }
+  #pad { position: absolute; inset: auto 0 0 0; display: flex; justify-content: space-between;
+         padding: 8px 14px 14px; pointer-events: none; }
+  .cluster { display: flex; gap: 10px; pointer-events: auto; }
+  button { width: 62px; height: 62px; border-radius: 50%; border: 2px solid #444;
+           background: #151515cc; color: #eee; font-weight: 700; font-size: 15px;
+           -webkit-user-select: none; user-select: none; touch-action: none; }
+  button:active, button.on { background: #2b6cffcc; border-color: #7fa8ff; }
+  #weapon { position: absolute; top: 6px; right: 10px; font-size: 12px; color: #ffd76e; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="screen" width="256" height="240"></canvas></div>
+<div id="hud">mario-contra &middot; offline shell</div>
+<div id="weapon">SELECT = weapon</div>
+<div id="pad">
+  <div class="cluster">
+    <button data-btn="select">SEL</button>
+    <button data-btn="left">&#9664;</button>
+    <button data-btn="right">&#9654;</button>
+  </div>
+  <div class="cluster">
+    <button data-btn="b">B<br><small>fire</small></button>
+    <button data-btn="a">A<br><small>jump</small></button>
+  </div>
+</div>
+<script>
+// ---------------------------------------------------------------------------
+// Offline player shell.
+//  - loads the ROM that MainActivity copied into files/ (fallback: asset copy)
+//  - exposes a NesBus the bundled emulator core binds to:
+//        window.nesBus = { loadRom(bytes), frameInput(state), onFrame(cb) }
+//  - the touch controls map to the NES pad: A, B, SELECT, LEFT, RIGHT
+//  - when no emulator core is linked the page still shows the ROM identity and
+//    the live input state, so the shell is verifiable on its own
+// ---------------------------------------------------------------------------
+const ROM_PATHS = ["../../../files/rom/mario-contra.nes", "rom/mario-contra.nes"];
+const state = { a: false, b: false, select: false, left: false, right: false };
+
+async function loadRom() {
+  for (const p of ROM_PATHS) {
+    try {
+      const r = await fetch(p);
+      if (!r.ok) continue;
+      const buf = await r.arrayBuffer();
+      return { path: p, bytes: new Uint8Array(buf) };
+    } catch (e) { /* try the next location */ }
+  }
+  return null;
+}
+
+function romIdentity(rom) {
+  const d = rom.bytes;
+  const magic = String.fromCharCode(d[0], d[1], d[2]);
+  return {
+    path: rom.path,
+    size: d.length,
+    magic,
+    prg_banks: d[4],
+    chr_banks: d[5],
+    mapper: (d[6] >> 4) | (d[7] & 0xf0)
+  };
+}
+
+const ctx = document.getElementById('screen').getContext('2d');
+const hud = document.getElementById('hud');
+
+function paintIdle(info) {
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 256, 240);
+  ctx.fillStyle = '#3f6'; ctx.font = '10px monospace';
+  const lines = [
+    'mario-contra shell',
+    'rom: ' + (info ? info.path.split('/').pop() : 'not found'),
+    'size: ' + (info ? info.size + ' bytes' : '-'),
+    'mapper: ' + (info ? info.mapper : '-') + '  prg:' + (info ? info.prg_banks : '-') +
+      ' chr:' + (info ? info.chr_banks : '-'),
+    'A=fire B=jump SEL=weapon'
+  ];
+  lines.forEach((l, i) => ctx.fillText(l, 10, 20 + i * 14));
+}
+
+document.querySelectorAll('button[data-btn]').forEach(btn => {
+  const key = btn.dataset.btn;
+  const on = e => { e.preventDefault(); state[key] = true; btn.classList.add('on'); };
+  const off = e => { e.preventDefault(); state[key] = false; btn.classList.remove('on'); };
+  btn.addEventListener('touchstart', on); btn.addEventListener('touchend', off);
+  btn.addEventListener('touchcancel', off);
+  btn.addEventListener('mousedown', on); btn.addEventListener('mouseup', off);
+  btn.addEventListener('mouseleave', off);
+});
+
+// keyboard for desktop testing of the shell
+const KEYMAP = { ArrowLeft: 'left', ArrowRight: 'right', KeyA: 'a', KeyB: 'b', ShiftRight: 'select' };
+addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (k) { state[k] = true; e.preventDefault(); } });
+addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) { state[k] = false; } });
+
+window.nesBus = {
+  state,
+  rom: null,
+  loadRom: async () => { window.nesBus.rom = await loadRom(); return window.nesBus.rom; },
+  frameInput: () => ({ ...state })
+};
+
+(async () => {
+  const rom = await loadRom();
+  window.nesBus.rom = rom;
+  const info = rom ? romIdentity(rom) : null;
+  paintIdle(info);
+  if (info) {
+    hud.textContent = 'mario-contra ' + info.size + 'B mapper ' + info.mapper;
+    console.log('ROM', JSON.stringify(info));
+  } else {
+    hud.textContent = 'mario-contra: ROM missing';
+  }
+})();
+</script>
+</body>
+</html>
