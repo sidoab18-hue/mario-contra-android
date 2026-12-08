@@ -59,11 +59,12 @@ jobs:
         run: |
           node --version
           mkdir -p dist/web
-          cp -r dist/payload/web dist/web/web
+          cp -r dist/payload/web dist/web/
           cp dist/payload/rom dist/web/rom
           cd dist/web
           npm init -y > /dev/null 2>&1
           npm install --silent jsdom@24 > /dev/null 2>&1
+          ls -R . | head -20
           node - <<'JS'
           const fs = require('fs');
           const { JSDOM } = require('jsdom');
