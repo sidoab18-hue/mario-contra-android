@@ -59,39 +59,67 @@ jobs:
         run: |
           node --version
           mkdir -p dist/web
-          cp -r dist/payload/web dist/web/
+          cp -r dist/payload/web/. dist/web/
           cp -r dist/payload/rom dist/web/rom
           cd dist/web
           npm init -y > /dev/null 2>&1
-          npm install --silent jsdom@24 > /dev/null 2>&1
-          ls -R . | head -20
-          node - <<'JS'
+          npm install --silent jsdom@24 > /dev/null 2>&1 || npm install jsdom@24
+          if npm install --silent canvas > /dev/null 2>&1; then
+            echo "canvas: native 2d context available"
+          else
+            echo "canvas: native module unavailable, the smoke test records draw calls instead"
+          fi
+          cat > smoke.js <<'JS'
           const fs = require('fs');
           const { JSDOM } = require('jsdom');
           const html = fs.readFileSync('web/index.html', 'utf8');
           const rom = fs.readFileSync('rom/mario-contra.nes');
+          let ops = 0, native = true;
+          try { require('canvas'); } catch (e) { native = false; }
           const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://local/web/',
             beforeParse(win) {
-              win.fetch = (p) => Promise.resolve({
+              win.fetch = () => Promise.resolve({
                 ok: true,
                 arrayBuffer: () => Promise.resolve(rom.buffer.slice(rom.byteOffset, rom.byteOffset + rom.byteLength))
               });
-              win.console.log = (...a) => { process.stdout.write('BROWSER ' + a.join(' ') + '\n'); };
+              win.console.log = (...a) => process.stdout.write('BROWSER ' + a.join(' ') + '\n');
+              if (!native) {
+                const stub = new Proxy({}, {
+                  get(t, k) {
+                    if (k === 'canvas') return win.document.createElement('canvas');
+                    if (k === 'measureText') return () => ({ width: 8 });
+                    if (k === 'getImageData') return (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h });
+                    return (...a) => { ops++; return undefined; };
+                  },
+                  set(t, k, v) { ops++; return true; }
+                });
+                win.HTMLCanvasElement.prototype.getContext = function () { return stub; };
+              }
             }});
           dom.window.addEventListener('load', () => setTimeout(() => {
             const bus = dom.window.nesBus;
-            const report = { bus: !!bus, state: bus ? bus.state : null, hud: dom.window.document.getElementById('hud').textContent };
+            const report = {
+              native_canvas: native,
+              draw_ops: ops,
+              bus: !!bus,
+              state: bus && bus.state ? bus.state : null,
+              rom: bus && bus.rom ? { size: bus.rom.size, mapper: bus.rom.mapper } : null,
+              controls: bus && bus.state ? Object.keys(bus.state).sort() : [],
+              hud: (dom.window.document.getElementById('hud') || {}).textContent || ''
+            };
+            report.hud = String(report.hud).trim().replace(/\s+/g, ' ');
             fs.writeFileSync('web_report.json', JSON.stringify(report, null, 1));
-            console.log('BROWSER ' + JSON.stringify(report));
-            if (!bus || !bus.state) { console.error('shell did not expose nesBus'); process.exit(1); }
+            console.log('BROWSER-REPORT ' + JSON.stringify(report));
+            const problems = [];
+            if (!bus) problems.push('nesBus missing');
+            else if (!bus.state || !('select' in bus.state) || !('a' in bus.state)) problems.push('bus input surface incomplete');
+            if (!report.hud) problems.push('HUD empty');
+            if (problems.length) { console.error('SHELL FAILED: ' + problems.join('; ')); process.exit(1); }
             process.exit(0);
-          }, 800));
+          }, 1200));
           JS
+          node smoke.js
           cat web_report.json
-
-      - uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: '8.7'
 
       - name: gradle wrapper + build APK/AAB
         run: |
