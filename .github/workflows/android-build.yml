@@ -11,7 +11,7 @@ env:
 jobs:
   android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,7 +20,25 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+
+      - name: Android SDK (command line tools only, no broken action)
+        run: |
+          set -e
+          SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          if [ ! -d "$SDK/cmdline-tools/latest/bin" ]; then
+            sudo mkdir -p "$SDK/cmdline-tools"
+            cd /tmp
+            curl -sSL -o cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q cmdtools.zip -d /tmp/cmdtools
+            sudo mv /tmp/cmdtools/cmdline-tools "$SDK/cmdline-tools/latest"
+          fi
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          sdkmanager --list_installed | head -20
 
       - name: fetch the ROM from the core repository
         env:
@@ -38,22 +56,20 @@ jobs:
 
       - name: gradle wrapper + build APK/AAB
         run: |
+          set -e
           gradle wrapper --gradle-version 8.7 --no-daemon
-          ./gradlew --no-daemon :app:assembleDebug :app:bundleRelease
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:bundleRelease
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk \
-             "dist/mario-contra-$MC_VERSION-universal.apk"
-          cp app/build/outputs/bundle/release/app-release.aab \
-             "dist/mario-contra-$MC_VERSION-unsigned.aab"
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/mario-contra-$MC_VERSION-universal.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "dist/mario-contra-$MC_VERSION-unsigned.aab"
           ls -l dist
 
-      - name: android lint summary
+      - name: inspect the APK (manifest + payload inside the package)
         run: |
-          ./gradlew --no-daemon :app:lintDebug || true
-          if [ -f app/build/reports/lint-results-debug.txt ]; then
-            cp app/build/reports/lint-results-debug.txt dist/lint-results.txt
-            tail -20 dist/lint-results.txt
-          fi
+          BT="${ANDROID_SDK_ROOT}/build-tools/34.0.0"
+          $BT/aapt2 dump badging dist/mario-contra-${MC_VERSION}-universal.apk | head -12 || \
+            $BT/aapt dump badging dist/mario-contra-${MC_VERSION}-universal.apk | head -12
+          unzip -l dist/mario-contra-${MC_VERSION}-universal.apk | grep -E "mario-contra.nes|index.html" || true
 
       - name: upload android artefacts
         uses: actions/upload-artifact@v4
@@ -63,7 +79,6 @@ jobs:
             dist/**
             verification.json
             android_payload_report.json
-            app/src/main/assets/rom/mario-contra.nes
 
       - name: attach to a release on tags
         if: startsWith(github.ref, 'refs/tags/')
