@@ -39,8 +39,9 @@ def main():
         data = b''
     else:
         data = open(rom, 'rb').read()
-        if len(data) != 24592:
-            errs.append(f'ROM size {len(data)} != 24592')
+        # NROM-256: 16 + 32768 + 8192 = 40976 bytes
+        if len(data) != 40976:
+            errs.append(f'ROM size {len(data)} != 40976 (NROM-256)')
         if data[:4] != b'NES\x1a':
             errs.append('ROM magic is not NES\\x1a')
         if data[4] * 16384 != 32768 or data[5] * 8192 != 8192:
