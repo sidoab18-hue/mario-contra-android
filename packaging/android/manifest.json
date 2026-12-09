@@ -3,11 +3,26 @@
  "platform": "android",
  "min_sdk": 21,
  "target_sdk": 34,
- "rom": {"path": "rom/mario-contra.nes", "bytes": 24592, "prg_bytes": 16384,
-         "chr_bytes": 8192, "mapper": 0, "tiles": "8x8 2bpp"},
- "payload": ["rom/mario-contra.nes", "web/index.html", "manifest.json"],
- "controls": {"a": "jump", "b": "fire", "select": "cycle weapon",
-              "left": "walk left", "right": "walk right"},
+ "rom": {
+  "path": "rom/mario-contra.nes",
+  "bytes": 40976,
+  "prg_bytes": 32768,
+  "chr_bytes": 8192,
+  "mapper": 0,
+  "tiles": "8x8 2bpp"
+ },
+ "payload": [
+  "rom/mario-contra.nes",
+  "web/index.html",
+  "manifest.json"
+ ],
+ "controls": {
+  "a": "jump",
+  "b": "fire",
+  "select": "cycle weapon",
+  "left": "walk left",
+  "right": "walk right"
+ },
  "network": "none - the payload is fully offline",
  "emulator_binding": "assets/web/index.html exposes window.nesBus { loadRom, frameInput }"
 }
