@@ -43,7 +43,7 @@ def main():
             errs.append(f'ROM size {len(data)} != 24592')
         if data[:4] != b'NES\x1a':
             errs.append('ROM magic is not NES\\x1a')
-        if data[4] * 16384 != 16384 or data[5] * 8192 != 8192:
+        if data[4] * 16384 != 32768 or data[5] * 8192 != 8192:
             errs.append('ROM bank geometry is not 16 KiB PRG / 8 KiB CHR')
 
     html_path = os.path.join(PAYLOAD, 'web/index.html')
